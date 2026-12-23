@@ -23,3 +23,16 @@ xcuserdata/
 # Packaging
 *.dmg
 *.zip
+dist/
+SHA256SUMS.txt
+
+# Signing materials and secrets (never commit)
+*.p12
+*.p8
+*.cer
+*.csr
+*.pem
+*.key
+*.pass
+.env
+.env.*
