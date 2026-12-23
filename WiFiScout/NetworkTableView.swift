@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 struct NetworkTableView: View {
@@ -69,6 +70,52 @@ struct NetworkTableView: View {
             .width(min: 110, ideal: 130)
         }
         .tableStyle(.inset(alternatesRowBackgrounds: true))
+        .background(TableSelectionScroller(selection: selection, rowIDs: networks.map(\.id)))
+    }
+}
+
+private struct TableSelectionScroller: NSViewRepresentable {
+    let selection: WiFiNetwork.ID?
+    let rowIDs: [WiFiNetwork.ID]
+
+    func makeNSView(context: Context) -> NSView {
+        NSView()
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {
+        guard let selection, let index = rowIDs.firstIndex(of: selection) else { return }
+        DispatchQueue.main.async {
+            guard let table = findTableView(from: nsView) else { return }
+            if index < table.numberOfRows {
+                table.scrollRowToVisible(index)
+            }
+        }
+    }
+
+    private func findTableView(from view: NSView) -> NSTableView? {
+        var current: NSView? = view
+        while let node = current {
+            if let table = node as? NSTableView {
+                return table
+            }
+            if let table = firstTableView(in: node) {
+                return table
+            }
+            current = node.superview
+        }
+        return nil
+    }
+
+    private func firstTableView(in view: NSView) -> NSTableView? {
+        if let table = view as? NSTableView {
+            return table
+        }
+        for subview in view.subviews {
+            if let table = firstTableView(in: subview) {
+                return table
+            }
+        }
+        return nil
     }
 }
 

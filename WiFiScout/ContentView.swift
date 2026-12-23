@@ -54,6 +54,7 @@ struct ContentView: View {
                     DetailPane(
                         tab: $detailTab,
                         spectrumBand: $spectrumBand,
+                        selection: $selection,
                         network: selectedNetwork,
                         visibleNetworks: visibleNetworks,
                         history: scanner.history

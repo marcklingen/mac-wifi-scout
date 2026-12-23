@@ -110,3 +110,64 @@ final class FilterLogicTests: XCTestCase {
         XCTAssertTrue(FilterLogic.generationCounts(sample).contains { $0.mode == .wifi6E })
     }
 }
+
+final class SpectrumGeometryTests: XCTestCase {
+    private let plot = CGRect(x: 42, y: 28, width: 700, height: 180)
+
+    func testDomainPaddingKeepsEdgeChannelsVisible() {
+        let domain24 = SpectrumGeometry.xDomain(for: .ghz24)
+        XCTAssertLessThanOrEqual(domain24.lowerBound, -1)
+        XCTAssertGreaterThanOrEqual(domain24.upperBound, 15)
+
+        let channel1 = DemoCatalog.networks().first { $0.channel == 1 && $0.band == .ghz24 }!
+        let samples = SpectrumGeometry.samples(for: channel1, band: .ghz24)
+        XCTAssertEqual(samples.first?.percent ?? -1, 0, accuracy: 0.01)
+        XCTAssertEqual(samples.last?.percent ?? -1, 0, accuracy: 0.01)
+        XCTAssertLessThan(samples.first!.channel, 1)
+        XCTAssertGreaterThan(samples.last!.channel, 1)
+    }
+
+    func testHitTestFindsCurveNearPeakAndSortsOverlaps() {
+        let networks = DemoCatalog.networks().filter { $0.band == .ghz24 }
+        let channel6 = networks.filter { $0.channel == 6 }
+        XCTAssertGreaterThanOrEqual(channel6.count, 2)
+
+        let strongest = channel6.max(by: { $0.signalPercent < $1.signalPercent })!
+        let peak = SpectrumGeometry.plotPoint(
+            channel: 6,
+            percent: Double(strongest.signalPercent),
+            band: .ghz24,
+            plot: plot
+        )
+        let hits = SpectrumGeometry.hitTest(at: peak, networks: networks, band: .ghz24, plot: plot)
+        XCTAssertFalse(hits.isEmpty)
+        XCTAssertEqual(hits.first?.networkID, strongest.id)
+        XCTAssertGreaterThan(hits.count, 1)
+    }
+
+    func testClickCyclesOverlappingCurves() {
+        let hits = [
+            SpectrumHit(networkID: "a", distance: 1, signalPercent: 90),
+            SpectrumHit(networkID: "b", distance: 2, signalPercent: 80)
+        ]
+        XCTAssertEqual(SpectrumGeometry.nextSelection(current: nil, hits: hits, previousHits: []), "a")
+        XCTAssertEqual(SpectrumGeometry.nextSelection(current: "a", hits: hits, previousHits: ["a", "b"]), "b")
+        XCTAssertEqual(SpectrumGeometry.nextSelection(current: "b", hits: hits, previousHits: ["a", "b"]), "a")
+    }
+
+    func testLabelPlacementAvoidsCollisionsAndKeepsPriorityVisible() {
+        let bounds = CGRect(x: 0, y: 0, width: 400, height: 200)
+        let labels = SpectrumGeometry.placeLabels(
+            [
+                SpectrumLabelCandidate(id: "low", text: "Harbor-Guest", anchor: CGPoint(x: 360, y: 40), size: CGSize(width: 80, height: 16), priority: 70),
+                SpectrumLabelCandidate(id: "high", text: "Harbor-Staff", anchor: CGPoint(x: 362, y: 42), size: CGSize(width: 80, height: 16), priority: 120)
+            ],
+            in: bounds
+        )
+        XCTAssertTrue(labels.contains { $0.id == "high" })
+        if labels.count == 2 {
+            XCTAssertFalse(labels[0].frame.intersects(labels[1].frame))
+        }
+        XCTAssertTrue(labels.allSatisfy { bounds.contains($0.frame) })
+    }
+}
