@@ -170,4 +170,20 @@ final class SpectrumGeometryTests: XCTestCase {
         }
         XCTAssertTrue(labels.allSatisfy { bounds.contains($0.frame) })
     }
+
+    func testTopLabelSelectionIncludesWeakerChannelsAndPriorityNetworks() {
+        let networks = DemoCatalog.networks().filter { $0.band == .ghz24 || $0.band == .ghz5 }
+        let selected = networks.first { $0.channel == 13 && $0.band == .ghz24 }
+        let labels = SpectrumGeometry.networksForLabels(
+            from: networks,
+            selectedID: selected?.id,
+            hoveredID: nil,
+            limit: 20
+        )
+        XCTAssertLessThanOrEqual(labels.count, 20)
+        XCTAssertEqual(labels.first?.id, selected?.id)
+        XCTAssertTrue(labels.contains { $0.channel == 6 && $0.band == .ghz24 })
+        XCTAssertTrue(labels.contains { $0.channel == 13 && $0.band == .ghz24 })
+        XCTAssertTrue(SpectrumBand.combined.drawableBands == [.ghz24, .ghz5])
+    }
 }

@@ -6,13 +6,8 @@ struct SpectrumChartView: View {
     @Binding var band: SpectrumBand
     @Binding var selection: WiFiNetwork.ID?
 
-    private var bandNetworks: [WiFiNetwork] {
-        networks.filter { network in
-            switch band {
-            case .ghz24: return network.band == .ghz24
-            case .ghz5: return network.band == .ghz5
-            }
-        }
+    private var spectrumNetworks: [WiFiNetwork] {
+        networks.filter { $0.band == .ghz24 || $0.band == .ghz5 }
     }
 
     var body: some View {
@@ -25,7 +20,7 @@ struct SpectrumChartView: View {
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
-                .frame(width: 180)
+                .frame(width: 280)
                 Spacer()
                 Text("Channel occupancy by signal strength")
                     .font(.caption)
@@ -34,24 +29,47 @@ struct SpectrumChartView: View {
             .padding(.horizontal, 16)
             .padding(.top, 10)
 
-            if bandNetworks.isEmpty {
-                emptyState("No visible networks on \(band.rawValue).")
-            } else {
-                SpectrumCanvas(
-                    networks: bandNetworks,
-                    selected: selected,
-                    band: band,
-                    selection: $selection
-                )
-                .padding(.horizontal, 12)
+            if spectrumNetworks.isEmpty {
+                emptyState("No visible 2.4 GHz or 5 GHz networks.")
+            } else if band == .combined {
+                HStack(spacing: 0) {
+                    bandPane(.ghz24, showsYAxis: true)
+                    Rectangle()
+                        .fill(Color.primary.opacity(0.10))
+                        .frame(width: 1)
+                        .padding(.vertical, 18)
+                    bandPane(.ghz5, showsYAxis: false)
+                }
+                .padding(.horizontal, 8)
                 .padding(.bottom, 10)
+            } else {
+                bandPane(band, showsYAxis: true)
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 10)
             }
         }
-        .onAppear {
-            if selected?.band == .ghz24 {
-                band = .ghz24
-            } else if selected?.band == .ghz5 {
-                band = .ghz5
+    }
+
+    private func bandPane(_ paneBand: SpectrumBand, showsYAxis: Bool) -> some View {
+        let paneNetworks = networks.filter { network in
+            paneBand == .ghz24 ? network.band == .ghz24 : network.band == .ghz5
+        }
+        return VStack(spacing: 2) {
+            Text(paneBand == .ghz24 ? "2.4 GHz" : "5 GHz")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity)
+            if paneNetworks.isEmpty {
+                emptyState("No \(paneBand == .ghz24 ? "2.4 GHz" : "5 GHz") networks")
+            } else {
+                SpectrumCanvas(
+                    networks: paneNetworks,
+                    labelNetworks: paneNetworks,
+                    selected: selected,
+                    band: paneBand,
+                    showsYAxis: showsYAxis,
+                    selection: $selection
+                )
             }
         }
     }
@@ -59,8 +77,10 @@ struct SpectrumChartView: View {
 
 struct SpectrumCanvas: View {
     let networks: [WiFiNetwork]
+    let labelNetworks: [WiFiNetwork]
     let selected: WiFiNetwork?
     let band: SpectrumBand
+    var showsYAxis: Bool = true
     @Binding var selection: WiFiNetwork.ID?
 
     @State private var hoverLocation: CGPoint?
@@ -73,7 +93,7 @@ struct SpectrumCanvas: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let plot = SpectrumGeometry.plotRect(in: proxy.size)
+            let plot = SpectrumGeometry.plotRect(in: proxy.size, showsYAxis: showsYAxis)
             let hits = hoverLocation.map {
                 SpectrumGeometry.hitTest(at: $0, networks: networks, band: band, plot: plot)
             } ?? []
@@ -145,9 +165,14 @@ struct SpectrumCanvas: View {
     }
 
     private func placedLabels(plot: CGRect, bounds: CGRect) -> [IdentifiedLabel] {
-        let candidates: [SpectrumLabelCandidate] = networks.compactMap { network in
-            let isFocus = network.id == focusID
-            guard isFocus || network.signalPercent >= 70 else { return nil }
+        let visibleLabels = SpectrumGeometry.networksForLabels(
+            from: labelNetworks.isEmpty ? networks : labelNetworks,
+            selectedID: selected?.id,
+            hoveredID: hoveredID,
+            limit: 20
+        )
+        let candidates: [SpectrumLabelCandidate] = visibleLabels.compactMap { network in
+            guard networks.contains(where: { $0.id == network.id }) else { return nil }
             let peak = SpectrumGeometry.plotPoint(
                 channel: Double(network.channel),
                 percent: Double(network.signalPercent),
@@ -191,11 +216,13 @@ struct SpectrumCanvas: View {
             line.move(to: CGPoint(x: plot.minX, y: y))
             line.addLine(to: CGPoint(x: plot.maxX, y: y))
             context.stroke(line, with: .color(.primary.opacity(0.08)), lineWidth: 1)
-            context.draw(
-                Text("\(percent)%").font(.caption2).foregroundStyle(.secondary),
-                at: CGPoint(x: 20, y: y),
-                anchor: .center
-            )
+            if showsYAxis {
+                context.draw(
+                    Text("\(percent)%").font(.caption2).foregroundStyle(.secondary),
+                    at: CGPoint(x: 20, y: y),
+                    anchor: .center
+                )
+            }
         }
 
         for channel in SpectrumGeometry.tickChannels(for: band) {

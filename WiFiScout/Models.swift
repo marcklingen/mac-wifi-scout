@@ -75,10 +75,18 @@ enum DetailTab: String, CaseIterable, Identifiable {
 }
 
 enum SpectrumBand: String, CaseIterable, Identifiable {
+    case combined = "2.4 + 5 GHz"
     case ghz24 = "2.4 GHz"
     case ghz5 = "5 GHz"
 
     var id: String { rawValue }
+
+    var drawableBands: [SpectrumBand] {
+        switch self {
+        case .combined: return [.ghz24, .ghz5]
+        case .ghz24, .ghz5: return [self]
+        }
+    }
 }
 
 struct ConnectedLink: Equatable {

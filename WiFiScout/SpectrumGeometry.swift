@@ -29,7 +29,7 @@ struct SpectrumPlacedLabel: Equatable {
 enum SpectrumGeometry {
     static func xDomain(for band: SpectrumBand) -> ClosedRange<Double> {
         switch band {
-        case .ghz24:
+        case .ghz24, .combined:
             // Extra room so 20 MHz curves on channels 1 and 13 are fully visible.
             return -2...16
         case .ghz5:
@@ -40,7 +40,7 @@ enum SpectrumGeometry {
 
     static func tickChannels(for band: SpectrumBand) -> [Int] {
         switch band {
-        case .ghz24:
+        case .ghz24, .combined:
             return [1, 3, 6, 9, 11, 13]
         case .ghz5:
             return [36, 48, 64, 100, 116, 132, 149, 165]
@@ -74,8 +74,36 @@ enum SpectrumGeometry {
         }
     }
 
-    static func plotRect(in size: CGSize) -> CGRect {
-        CGRect(x: 42, y: 28, width: max(10, size.width - 54), height: max(10, size.height - 52))
+    static func plotRect(in size: CGSize, showsYAxis: Bool = true) -> CGRect {
+        let left: CGFloat = showsYAxis ? 42 : 10
+        return CGRect(x: left, y: 46, width: max(10, size.width - left - 12), height: max(10, size.height - 70))
+    }
+
+    static func networksForLabels(
+        from networks: [WiFiNetwork],
+        selectedID: String?,
+        hoveredID: String?,
+        limit: Int = 20
+    ) -> [WiFiNetwork] {
+        var chosen: [WiFiNetwork] = []
+        func append(_ network: WiFiNetwork?) {
+            guard let network, !chosen.contains(where: { $0.id == network.id }) else { return }
+            chosen.append(network)
+        }
+
+        append(networks.first { $0.id == hoveredID })
+        append(networks.first { $0.id == selectedID })
+
+        for network in networks.sorted(by: { lhs, rhs in
+            if lhs.signalPercent != rhs.signalPercent {
+                return lhs.signalPercent > rhs.signalPercent
+            }
+            return lhs.displayName.localizedStandardCompare(rhs.displayName) == .orderedAscending
+        }) {
+            append(network)
+            if chosen.count >= limit { break }
+        }
+        return chosen
     }
 
     static func plotPoint(channel: Double, percent: Double, band: SpectrumBand, plot: CGRect) -> CGPoint {
@@ -160,14 +188,23 @@ enum SpectrumGeometry {
         }
 
         var placed: [SpectrumPlacedLabel] = []
-        let verticalSteps: [CGFloat] = [0, -18, -36, -54, 18, 36]
+        let offsets: [(CGFloat, CGFloat)] = [
+            (0, 0),
+            (0, -22), (0, -44), (0, -66),
+            (-26, 0), (26, 0),
+            (-26, -22), (26, -22),
+            (-38, -44), (38, -44),
+            (0, 22), (0, 44),
+            (-26, 22), (26, 22),
+            (-44, 0), (44, 0)
+        ]
 
         for candidate in ordered {
             var chosen: CGRect?
-            for step in verticalSteps {
+            for offset in offsets {
                 var frame = CGRect(
-                    x: candidate.anchor.x - candidate.size.width / 2,
-                    y: candidate.anchor.y - candidate.size.height - 8 + step,
+                    x: candidate.anchor.x - candidate.size.width / 2 + offset.0,
+                    y: candidate.anchor.y - candidate.size.height - 8 + offset.1,
                     width: candidate.size.width,
                     height: candidate.size.height
                 )
@@ -200,8 +237,8 @@ enum SpectrumGeometry {
     }
 
     static func estimatedLabelSize(for text: String) -> CGSize {
-        let width = min(max(CGFloat(text.count) * 7.6 + 18, 52), 140)
-        return CGSize(width: width, height: 18)
+        let width = min(max(CGFloat(text.count) * 7.8 + 20, 56), 148)
+        return CGSize(width: width, height: 20)
     }
 
     private static func overlaps(_ lhs: CGRect, _ rhs: CGRect) -> Bool {

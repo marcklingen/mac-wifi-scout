@@ -8,7 +8,7 @@ struct ContentView: View {
     @State private var selection: WiFiNetwork.ID?
     @State private var sortOrder = [KeyPathComparator(\WiFiNetwork.rssi, order: .reverse)]
     @State private var detailTab: DetailTab = .details
-    @State private var spectrumBand: SpectrumBand = .ghz5
+    @State private var spectrumBand: SpectrumBand = .combined
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
 
     private var visibleNetworks: [WiFiNetwork] {
@@ -59,7 +59,7 @@ struct ContentView: View {
                         visibleNetworks: visibleNetworks,
                         history: scanner.history
                     )
-                    .frame(minHeight: 180, idealHeight: 240)
+                    .frame(minHeight: 220, idealHeight: 280)
                 }
             }
             .background(Color(nsColor: .windowBackgroundColor))
