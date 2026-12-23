@@ -2,6 +2,8 @@
 
 WiFi Scout is a native macOS SwiftUI app for exploring nearby Wi-Fi networks with CoreWLAN. It scans in the background, shows live signal and channel details, and includes a Demo Mode for machines without Wi-Fi hardware.
 
+Note: I built this for myself to debug my WiFi. If you want to change things, please fork the repo.
+
 ![WiFi Scout in Light Mode](docs/screenshots/wifi-scout-light.png)
 
 ## How to Install
