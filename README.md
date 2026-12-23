@@ -2,6 +2,16 @@
 
 WiFi Scout is a native macOS SwiftUI app for exploring nearby Wi-Fi networks with CoreWLAN. It scans in the background, shows live signal and channel details, and includes a Demo Mode for machines without Wi-Fi hardware.
 
+![WiFi Scout in Light Mode](docs/screenshots/wifi-scout-light.png)
+
+## How to Install
+
+Official releases are published at [https://github.com/marcklingen/mac-wifi-scout/releases/latest](https://github.com/marcklingen/mac-wifi-scout/releases/latest).
+
+1. Download `WiFi-Scout.dmg` from the [latest release](https://github.com/marcklingen/mac-wifi-scout/releases/latest).
+2. Open the DMG and drag **WiFi Scout** to **Applications**.
+3. Launch **WiFi Scout** from Applications. Releases are signed with an Apple Developer ID certificate and notarized by Apple for macOS 15+.
+
 ## Features
 
 - Live nearby-network scanning with Start / Stop controls
@@ -47,8 +57,18 @@ xcodebuild -project WiFiScout.xcodeproj -scheme WiFiScout -configuration Release
 
 Use **Scan → Demo Mode** (`⇧⌘D`) to preview the interface with sample data.
 
+To produce a local Release `.app`, ZIP, and DMG:
+
+```bash
+./scripts/build_release.sh
+```
+
 ## First launch
 
 On macOS Sonoma 14 and later, CoreWLAN redacts SSID and BSSID unless the app is allowed to use Location Services. WiFi Scout asks for that permission and can open System Settings if access was previously denied.
 
-Release builds in this repository are ad-hoc signed (`Sign to Run Locally`) with Hardened Runtime off. On first launch, Gatekeeper may ask you to confirm opening an app from an unidentified developer; right-click **WiFi Scout.app** and choose **Open** if needed.
+Official GitHub releases are Developer ID signed, built with Hardened Runtime, and Apple notarized. Building locally from source still works ad-hoc (`Sign to Run Locally`) without an Apple Developer account. On first launch of a local ad-hoc build, Gatekeeper may ask you to confirm opening an app from an unidentified developer; right-click **WiFi Scout.app** and choose **Open** if needed.
+
+## License
+
+WiFi Scout is available under the [MIT License](LICENSE).
