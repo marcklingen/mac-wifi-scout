@@ -186,4 +186,35 @@ final class SpectrumGeometryTests: XCTestCase {
         XCTAssertTrue(labels.contains { $0.channel == 13 && $0.band == .ghz24 })
         XCTAssertTrue(SpectrumBand.combined.drawableBands == [.ghz24, .ghz5])
     }
+
+    func testLabelHitTestPrefersPillOverEmptySpace() {
+        let labels = [
+            SpectrumPlacedLabel(id: "a", text: "Office-Staff", frame: CGRect(x: 40, y: 20, width: 80, height: 18), anchor: CGPoint(x: 80, y: 50)),
+            SpectrumPlacedLabel(id: "b", text: "Office-Guest", frame: CGRect(x: 40, y: 42, width: 80, height: 18), anchor: CGPoint(x: 80, y: 70))
+        ]
+        XCTAssertEqual(SpectrumGeometry.labelHitTest(at: CGPoint(x: 70, y: 28), labels: labels)?.id, "a")
+        XCTAssertEqual(SpectrumGeometry.labelHitTest(at: CGPoint(x: 70, y: 50), labels: labels)?.id, "b")
+        XCTAssertNil(SpectrumGeometry.labelHitTest(at: CGPoint(x: 200, y: 20), labels: labels))
+    }
+
+    func testDenseLabelPlacementAvoidsCollisions() {
+        let bounds = CGRect(x: 0, y: 0, width: 460, height: 260)
+        let candidates = (0..<6).map { index in
+            SpectrumLabelCandidate(
+                id: "n\(index)",
+                text: "Network-\(index)",
+                anchor: CGPoint(x: 210, y: 70 + CGFloat(index % 2) * 4),
+                size: CGSize(width: 86, height: 18),
+                priority: 90 - index
+            )
+        }
+        let labels = SpectrumGeometry.placeLabels(candidates, in: bounds)
+        XCTAssertGreaterThanOrEqual(labels.count, 5)
+        for i in 0..<labels.count {
+            for j in (i + 1)..<labels.count {
+                XCTAssertFalse(labels[i].frame.intersects(labels[j].frame), "\(labels[i].id) overlaps \(labels[j].id)")
+            }
+            XCTAssertTrue(bounds.contains(labels[i].frame))
+        }
+    }
 }

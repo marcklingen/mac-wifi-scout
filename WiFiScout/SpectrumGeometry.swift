@@ -24,6 +24,11 @@ struct SpectrumPlacedLabel: Equatable {
     let id: String
     let text: String
     let frame: CGRect
+    let anchor: CGPoint
+
+    var isDisplaced: Bool {
+        hypot(frame.midX - anchor.x, frame.midY - anchor.y) > 16
+    }
 }
 
 enum SpectrumGeometry {
@@ -125,6 +130,10 @@ enum SpectrumGeometry {
         return (channel, percent)
     }
 
+    static func labelHitTest(at point: CGPoint, labels: [SpectrumPlacedLabel]) -> SpectrumPlacedLabel? {
+        labels.reversed().first { $0.frame.insetBy(dx: -10, dy: -8).contains(point) }
+    }
+
     static func hitTest(
         at point: CGPoint,
         networks: [WiFiNetwork],
@@ -132,7 +141,7 @@ enum SpectrumGeometry {
         plot: CGRect,
         strokeTolerance: CGFloat = 10
     ) -> [SpectrumHit] {
-        guard plot.contains(point) else { return [] }
+        guard plot.insetBy(dx: -8, dy: -28).contains(point) else { return [] }
         let cursor = channelAndPercent(at: point, band: band, plot: plot)
         var hits: [SpectrumHit] = []
 
@@ -188,16 +197,25 @@ enum SpectrumGeometry {
         }
 
         var placed: [SpectrumPlacedLabel] = []
-        let offsets: [(CGFloat, CGFloat)] = [
-            (0, 0),
-            (0, -22), (0, -44), (0, -66),
-            (-26, 0), (26, 0),
-            (-26, -22), (26, -22),
-            (-38, -44), (38, -44),
-            (0, 22), (0, 44),
-            (-26, 22), (26, 22),
-            (-44, 0), (44, 0)
-        ]
+        var offsets: [(CGFloat, CGFloat)] = [(0, 0)]
+        for step in 1...10 {
+            let dy = CGFloat(step) * 20
+            offsets.append((0, -dy))
+            offsets.append((-28, -dy))
+            offsets.append((28, -dy))
+            offsets.append((-52, -dy + 6))
+            offsets.append((52, -dy + 6))
+            offsets.append((-74, -dy))
+            offsets.append((74, -dy))
+        }
+        for step in 1...5 {
+            let dy = CGFloat(step) * 20
+            offsets.append((0, dy))
+            offsets.append((-28, dy))
+            offsets.append((28, dy))
+            offsets.append((-52, dy))
+            offsets.append((52, dy))
+        }
 
         for candidate in ordered {
             var chosen: CGRect?
@@ -210,7 +228,7 @@ enum SpectrumGeometry {
                 )
                 frame.origin.x = min(max(frame.origin.x, bounds.minX + 2), bounds.maxX - frame.width - 2)
                 frame.origin.y = min(max(frame.origin.y, bounds.minY + 2), bounds.maxY - frame.height - 2)
-                let inflated = frame.insetBy(dx: -spacing, dy: -2)
+                let inflated = frame.insetBy(dx: -spacing, dy: -3)
                 if !placed.contains(where: { overlaps($0.frame, inflated) }) {
                     chosen = frame
                     break
@@ -218,18 +236,16 @@ enum SpectrumGeometry {
             }
 
             if let chosen {
-                placed.append(SpectrumPlacedLabel(id: candidate.id, text: candidate.text, frame: chosen))
+                placed.append(SpectrumPlacedLabel(id: candidate.id, text: candidate.text, frame: chosen, anchor: candidate.anchor))
             } else if candidate.priority >= 100 {
-                // Keep the selected or hovered label visible even if it must sit on top of another label.
                 var frame = CGRect(
                     x: candidate.anchor.x - candidate.size.width / 2,
-                    y: candidate.anchor.y - candidate.size.height - 6,
+                    y: max(bounds.minY + 2, candidate.anchor.y - candidate.size.height - 28),
                     width: candidate.size.width,
                     height: candidate.size.height
                 )
                 frame.origin.x = min(max(frame.origin.x, bounds.minX + 2), bounds.maxX - frame.width - 2)
-                frame.origin.y = min(max(frame.origin.y, bounds.minY + 2), bounds.maxY - frame.height - 2)
-                placed.append(SpectrumPlacedLabel(id: candidate.id, text: candidate.text, frame: frame))
+                placed.append(SpectrumPlacedLabel(id: candidate.id, text: candidate.text, frame: frame, anchor: candidate.anchor))
             }
         }
 

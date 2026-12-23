@@ -6,13 +6,21 @@ struct SpectrumChartView: View {
     @Binding var band: SpectrumBand
     @Binding var selection: WiFiNetwork.ID?
 
+    @State private var hoveredID: WiFiNetwork.ID?
+    @State private var hoveredOverlapCount = 0
+
     private var spectrumNetworks: [WiFiNetwork] {
         networks.filter { $0.band == .ghz24 || $0.band == .ghz5 }
     }
 
+    private var hoveredNetwork: WiFiNetwork? {
+        guard let hoveredID else { return nil }
+        return spectrumNetworks.first { $0.id == hoveredID }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack {
+            HStack(spacing: 10) {
                 Picker("Band", selection: $band) {
                     ForEach(SpectrumBand.allCases) { item in
                         Text(item.rawValue).tag(item)
@@ -21,10 +29,16 @@ struct SpectrumChartView: View {
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 .frame(width: 280)
-                Spacer()
-                Text("Channel occupancy by signal strength")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+
+                Spacer(minLength: 8)
+
+                if let hoveredNetwork {
+                    SpectrumHoverHUD(network: hoveredNetwork, overlapCount: hoveredOverlapCount)
+                } else {
+                    Text("Channel occupancy by signal strength")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
             .padding(.horizontal, 16)
             .padding(.top, 10)
@@ -68,7 +82,9 @@ struct SpectrumChartView: View {
                     selected: selected,
                     band: paneBand,
                     showsYAxis: showsYAxis,
-                    selection: $selection
+                    selection: $selection,
+                    hoveredID: $hoveredID,
+                    hoveredOverlapCount: $hoveredOverlapCount
                 )
             }
         }
@@ -82,22 +98,22 @@ struct SpectrumCanvas: View {
     let band: SpectrumBand
     var showsYAxis: Bool = true
     @Binding var selection: WiFiNetwork.ID?
+    @Binding var hoveredID: WiFiNetwork.ID?
+    @Binding var hoveredOverlapCount: Int
 
-    @State private var hoverLocation: CGPoint?
-    @State private var hoveredIDs: [String] = []
     @State private var lastClickHits: [String] = []
+    @State private var labelHoverID: String?
 
-    private var hoveredID: String? { hoveredIDs.first }
     private var focusID: String? { hoveredID ?? selected?.id }
     private var isFocusing: Bool { focusID != nil }
 
     var body: some View {
         GeometryReader { proxy in
             let plot = SpectrumGeometry.plotRect(in: proxy.size, showsYAxis: showsYAxis)
-            let hits = hoverLocation.map {
-                SpectrumGeometry.hitTest(at: $0, networks: networks, band: band, plot: plot)
-            } ?? []
-            let hoveredNetworks = hits.compactMap { hit in networks.first(where: { $0.id == hit.networkID }) }
+            let labels = placedLabels(plot: plot, bounds: CGRect(origin: .zero, size: proxy.size))
+            let orderedLabels = labels.sorted { lhs, rhs in
+                labelRank(lhs.id) < labelRank(rhs.id)
+            }
 
             ZStack(alignment: .topLeading) {
                 Canvas { context, _ in
@@ -108,55 +124,121 @@ struct SpectrumCanvas: View {
                     for network in ordered {
                         drawNetwork(network, context: context, plot: plot)
                     }
+                    for label in orderedLabels where label.isDisplaced {
+                        drawLeader(label, context: context)
+                    }
                 }
 
-                ForEach(placedLabels(plot: plot, bounds: CGRect(origin: .zero, size: proxy.size))) { label in
-                    Text(label.text)
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(labelColor(for: label.id))
-                        .lineLimit(1)
-                        .padding(.horizontal, 5)
-                        .padding(.vertical, 1)
-                        .background(labelColor(for: label.id).opacity(label.id == focusID ? 0.18 : 0.10), in: Capsule())
+                ForEach(orderedLabels) { label in
+                    labelPill(label)
                         .position(x: label.frame.midX, y: label.frame.midY)
-                }
-
-                if let hoverLocation, !hoveredNetworks.isEmpty {
-                    SpectrumTooltip(networks: hoveredNetworks)
-                        .position(tooltipPosition(for: hoverLocation, in: proxy.size, count: hoveredNetworks.count))
                 }
             }
             .contentShape(Rectangle())
             .onContinuousHover { phase in
                 switch phase {
                 case .active(let location):
-                    hoverLocation = location
-                    hoveredIDs = SpectrumGeometry.hitTest(at: location, networks: networks, band: band, plot: plot).map(\.networkID)
+                    if let labelHoverID {
+                        setHover(id: labelHoverID)
+                    } else {
+                        updateHover(at: location, labels: labels, plot: plot)
+                    }
                 case .ended:
-                    hoverLocation = nil
-                    hoveredIDs = []
+                    if labelHoverID == nil, hoveredID != nil, networks.contains(where: { $0.id == hoveredID }) {
+                        hoveredID = nil
+                        hoveredOverlapCount = 0
+                    }
                 }
             }
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .onEnded { value in
-                        let hits = SpectrumGeometry.hitTest(at: value.location, networks: networks, band: band, plot: plot)
-                        if let next = SpectrumGeometry.nextSelection(
-                            current: selection,
-                            hits: hits,
-                            previousHits: lastClickHits
-                        ) {
-                            selection = next
-                        }
-                        lastClickHits = hits.map(\.networkID)
+                        handleClick(at: value.location, labels: labels, plot: plot)
                     }
             )
+        }
+    }
+
+    private func labelPill(_ label: IdentifiedLabel) -> some View {
+        let color = labelColor(for: label.id)
+        let active = label.id == focusID
+        let dimmed = isFocusing && !active
+        return Text(label.text)
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(color)
+            .lineLimit(1)
+            .frame(width: label.frame.width, height: label.frame.height)
+            .background(.regularMaterial, in: Capsule())
+            .overlay(
+                Capsule()
+                    .strokeBorder(color.opacity(active ? 0.95 : 0.7), lineWidth: active ? 1.4 : 1)
+            )
+            .contentShape(Capsule())
+            .opacity(dimmed ? 0.22 : 1)
+            .onHover { hovering in
+                if hovering {
+                    labelHoverID = label.id
+                    setHover(id: label.id)
+                } else if labelHoverID == label.id {
+                    labelHoverID = nil
+                }
+            }
+            .onTapGesture {
+                selection = label.id
+                lastClickHits = [label.id]
+            }
+    }
+
+    private func updateHover(at location: CGPoint, labels: [IdentifiedLabel], plot: CGRect) {
+        if let label = SpectrumGeometry.labelHitTest(at: location, labels: labels.map(\.placed)) {
+            setHover(id: label.id)
+            return
+        }
+        let hits = SpectrumGeometry.hitTest(at: location, networks: networks, band: band, plot: plot)
+        if let first = hits.first {
+            hoveredID = first.networkID
+            hoveredOverlapCount = max(0, hits.count - 1)
+        } else if hoveredID != nil, networks.contains(where: { $0.id == hoveredID }) {
+            hoveredID = nil
+            hoveredOverlapCount = 0
+        }
+    }
+
+    private func handleClick(at location: CGPoint, labels: [IdentifiedLabel], plot: CGRect) {
+        if let label = SpectrumGeometry.labelHitTest(at: location, labels: labels.map(\.placed)) {
+            selection = label.id
+            lastClickHits = [label.id]
+            return
+        }
+        let hits = SpectrumGeometry.hitTest(at: location, networks: networks, band: band, plot: plot)
+        if let next = SpectrumGeometry.nextSelection(
+            current: selection,
+            hits: hits,
+            previousHits: lastClickHits
+        ) {
+            selection = next
+        }
+        lastClickHits = hits.map(\.networkID)
+    }
+
+    private func setHover(id: String) {
+        hoveredID = id
+        if let network = networks.first(where: { $0.id == id }) {
+            hoveredOverlapCount = networks.filter { $0.channel == network.channel && $0.id != id }.count
+        } else {
+            hoveredOverlapCount = 0
         }
     }
 
     private func rank(_ network: WiFiNetwork) -> Int {
         if network.id == hoveredID { return 3 }
         if network.id == selected?.id { return 2 }
+        return 1
+    }
+
+    private func labelRank(_ id: String) -> Int {
+        if id == hoveredID { return 3 }
+        if id == selected?.id { return 2 }
         return 1
     }
 
@@ -197,16 +279,19 @@ struct SpectrumCanvas: View {
         }
 
         return SpectrumGeometry.placeLabels(candidates, in: bounds.insetBy(dx: 4, dy: 4)).map {
-            IdentifiedLabel(id: $0.id, text: $0.text, frame: $0.frame)
+            IdentifiedLabel(id: $0.id, text: $0.text, frame: $0.frame, anchor: $0.anchor)
         }
     }
 
-    private func tooltipPosition(for location: CGPoint, in size: CGSize, count: Int) -> CGPoint {
-        let width: CGFloat = 220
-        let height = CGFloat(28 + min(count, 4) * 36)
-        let x = min(max(location.x + 18 + width / 2, width / 2 + 8), size.width - width / 2 - 8)
-        let y = min(max(location.y - height / 2 - 8, height / 2 + 8), size.height - height / 2 - 8)
-        return CGPoint(x: x, y: y)
+    private func drawLeader(_ label: IdentifiedLabel, context: GraphicsContext) {
+        var path = Path()
+        path.move(to: label.anchor)
+        path.addLine(to: CGPoint(x: label.frame.midX, y: label.frame.maxY))
+        context.stroke(
+            path,
+            with: .color(labelColor(for: label.id).opacity(label.id == focusID || !isFocusing ? 0.55 : 0.18)),
+            style: StrokeStyle(lineWidth: 1, lineCap: .round)
+        )
     }
 
     private func drawGrid(context: GraphicsContext, plot: CGRect) {
@@ -249,7 +334,7 @@ struct SpectrumCanvas: View {
         let isHovered = network.id == hoveredID
         let isActive = isSelected || isHovered
         let dimmed = isFocusing && !isActive
-        let opacity = dimmed ? 0.30 : (isActive ? 1.0 : 0.92)
+        let opacity = dimmed ? 0.22 : (isActive ? 1.0 : 0.92)
 
         if isActive {
             var fill = stroke
@@ -271,45 +356,48 @@ private struct IdentifiedLabel: Identifiable {
     let id: String
     let text: String
     let frame: CGRect
+    let anchor: CGPoint
+
+    var isDisplaced: Bool {
+        hypot(frame.midX - anchor.x, frame.midY - anchor.y) > 16
+    }
+
+    var placed: SpectrumPlacedLabel {
+        SpectrumPlacedLabel(id: id, text: text, frame: frame, anchor: anchor)
+    }
 }
 
-private struct SpectrumTooltip: View {
-    let networks: [WiFiNetwork]
+private struct SpectrumHoverHUD: View {
+    let network: WiFiNetwork
+    let overlapCount: Int
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            ForEach(networks.prefix(4)) { network in
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 6) {
-                        Circle()
-                            .fill(network.accentColor)
-                            .frame(width: 7, height: 7)
-                        Text(network.displayName)
-                            .font(.caption.weight(.semibold))
-                            .italic(network.isHidden)
-                    }
-                    Text(network.bssidDisplay)
-                        .font(.system(.caption2, design: .monospaced))
-                        .foregroundStyle(.secondary)
-                    Text("\(network.signalPercent)% · \(network.rssi) dBm · Ch \(network.channel) · \(network.widthMHz) MHz")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            if networks.count > 4 {
-                Text("+\(networks.count - 4) more overlapping")
+        HStack(spacing: 8) {
+            Circle()
+                .fill(network.accentColor)
+                .frame(width: 7, height: 7)
+            Text(network.displayName)
+                .font(.caption.weight(.semibold))
+                .italic(network.isHidden)
+            Text(network.bssidDisplay)
+                .font(.system(.caption2, design: .monospaced))
+                .foregroundStyle(.secondary)
+            Text("\(network.signalPercent)% · \(network.rssi) dBm · Ch \(network.channel) · \(network.widthMHz) MHz")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+            if overlapCount > 0 {
+                Text("+\(overlapCount) at this channel")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
         }
-        .padding(10)
-        .frame(width: 220, alignment: .leading)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
+        .background(.regularMaterial, in: Capsule())
         .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
+            Capsule()
+                .strokeBorder(network.accentColor.opacity(0.45), lineWidth: 1)
         )
-        .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
         .allowsHitTesting(false)
     }
 }
