@@ -18,6 +18,10 @@ struct SpectrumChartView: View {
         return spectrumNetworks.first { $0.id == hoveredID }
     }
 
+    private var activeNetwork: WiFiNetwork? {
+        hoveredNetwork ?? selected
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
@@ -32,8 +36,13 @@ struct SpectrumChartView: View {
 
                 Spacer(minLength: 8)
 
-                if let hoveredNetwork {
-                    SpectrumHoverHUD(network: hoveredNetwork, overlapCount: hoveredOverlapCount)
+                if let activeNetwork {
+                    SpectrumHoverHUD(
+                        network: activeNetwork,
+                        overlapCount: hoveredNetwork == nil
+                            ? spectrumNetworks.filter { $0.channel == activeNetwork.channel && $0.band == activeNetwork.band && $0.id != activeNetwork.id }.count
+                            : hoveredOverlapCount
+                    )
                 } else {
                     Text("Channel occupancy by signal strength")
                         .font(.caption)
@@ -195,8 +204,8 @@ struct SpectrumCanvas: View {
             return
         }
         let hits = SpectrumGeometry.hitTest(at: location, networks: networks, band: band, plot: plot)
-        if let first = hits.first {
-            hoveredID = first.networkID
+        if let sticky = SpectrumGeometry.stickyHoverID(current: hoveredID, hits: hits) {
+            hoveredID = sticky
             hoveredOverlapCount = max(0, hits.count - 1)
         } else if hoveredID != nil, networks.contains(where: { $0.id == hoveredID }) {
             hoveredID = nil
@@ -249,38 +258,64 @@ struct SpectrumCanvas: View {
     private func placedLabels(plot: CGRect, bounds: CGRect) -> [IdentifiedLabel] {
         let visibleLabels = SpectrumGeometry.networksForLabels(
             from: labelNetworks.isEmpty ? networks : labelNetworks,
-            selectedID: selected?.id,
-            hoveredID: hoveredID,
             limit: 20
         )
         let candidates: [SpectrumLabelCandidate] = visibleLabels.compactMap { network in
             guard networks.contains(where: { $0.id == network.id }) else { return nil }
-            let peak = SpectrumGeometry.plotPoint(
+            return labelCandidate(for: network, plot: plot)
+        }
+
+        var placed = SpectrumGeometry.placeLabels(candidates, in: bounds.insetBy(dx: 4, dy: 4)).map {
+            IdentifiedLabel(id: $0.id, text: $0.text, frame: $0.frame, anchor: $0.anchor)
+        }
+
+        if let hoveredID,
+           !placed.contains(where: { $0.id == hoveredID }),
+           let network = networks.first(where: { $0.id == hoveredID }) {
+            placed.append(temporaryLabel(for: network, plot: plot, bounds: bounds, existing: placed))
+        }
+
+        return placed
+    }
+
+    private func labelCandidate(for network: WiFiNetwork, plot: CGRect) -> SpectrumLabelCandidate {
+        SpectrumLabelCandidate(
+            id: network.id,
+            text: network.displayName,
+            anchor: SpectrumGeometry.plotPoint(
                 channel: Double(network.channel),
                 percent: Double(network.signalPercent),
                 band: band,
                 plot: plot
-            )
-            let priority: Int
-            if network.id == hoveredID {
-                priority = 120
-            } else if network.id == selected?.id {
-                priority = 110
-            } else {
-                priority = network.signalPercent
-            }
-            return SpectrumLabelCandidate(
-                id: network.id,
-                text: network.displayName,
-                anchor: peak,
-                size: SpectrumGeometry.estimatedLabelSize(for: network.displayName),
-                priority: priority
-            )
+            ),
+            size: SpectrumGeometry.estimatedLabelSize(for: network.displayName),
+            priority: SpectrumGeometry.labelPriority(for: network)
+        )
+    }
+
+    private func temporaryLabel(
+        for network: WiFiNetwork,
+        plot: CGRect,
+        bounds: CGRect,
+        existing: [IdentifiedLabel]
+    ) -> IdentifiedLabel {
+        let candidate = labelCandidate(for: network, plot: plot)
+        let size = candidate.size
+        var frame = CGRect(
+            x: candidate.anchor.x - size.width / 2,
+            y: candidate.anchor.y - size.height - 10,
+            width: size.width,
+            height: size.height
+        )
+        frame.origin.x = min(max(frame.origin.x, bounds.minX + 4), bounds.maxX - frame.width - 4)
+        frame.origin.y = min(max(frame.origin.y, bounds.minY + 4), bounds.maxY - frame.height - 4)
+
+        // Keep the temporary hover label readable without moving any frozen label.
+        if existing.contains(where: { $0.frame.insetBy(dx: -4, dy: -3).intersects(frame) }) {
+            frame.origin.y = min(bounds.maxY - frame.height - 4, frame.maxY + 8)
         }
 
-        return SpectrumGeometry.placeLabels(candidates, in: bounds.insetBy(dx: 4, dy: 4)).map {
-            IdentifiedLabel(id: $0.id, text: $0.text, frame: $0.frame, anchor: $0.anchor)
-        }
+        return IdentifiedLabel(id: network.id, text: network.displayName, frame: frame, anchor: candidate.anchor)
     }
 
     private func drawLeader(_ label: IdentifiedLabel, context: GraphicsContext) {

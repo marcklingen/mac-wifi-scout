@@ -86,29 +86,35 @@ enum SpectrumGeometry {
 
     static func networksForLabels(
         from networks: [WiFiNetwork],
-        selectedID: String?,
-        hoveredID: String?,
         limit: Int = 20
     ) -> [WiFiNetwork] {
-        var chosen: [WiFiNetwork] = []
-        func append(_ network: WiFiNetwork?) {
-            guard let network, !chosen.contains(where: { $0.id == network.id }) else { return }
-            chosen.append(network)
-        }
-
-        append(networks.first { $0.id == hoveredID })
-        append(networks.first { $0.id == selectedID })
-
-        for network in networks.sorted(by: { lhs, rhs in
-            if lhs.signalPercent != rhs.signalPercent {
-                return lhs.signalPercent > rhs.signalPercent
+        Array(
+            networks.sorted { lhs, rhs in
+                if lhs.signalPercent != rhs.signalPercent {
+                    return lhs.signalPercent > rhs.signalPercent
+                }
+                return lhs.bssid < rhs.bssid
             }
-            return lhs.displayName.localizedStandardCompare(rhs.displayName) == .orderedAscending
-        }) {
-            append(network)
-            if chosen.count >= limit { break }
+            .prefix(limit)
+        )
+    }
+
+    static func labelPriority(for network: WiFiNetwork) -> Int {
+        network.signalPercent
+    }
+
+    static func stickyHoverID(current: String?, hits: [SpectrumHit], stickiness: Double = 6) -> String? {
+        guard let first = hits.first else { return nil }
+        guard let current, let currentHit = hits.first(where: { $0.networkID == current }) else {
+            return first.networkID
         }
-        return chosen
+        if first.networkID == current {
+            return current
+        }
+        if currentHit.distance - first.distance < stickiness {
+            return current
+        }
+        return first.networkID
     }
 
     static func plotPoint(channel: Double, percent: Double, band: SpectrumBand, plot: CGRect) -> CGPoint {
@@ -195,6 +201,8 @@ enum SpectrumGeometry {
             }
             return lhs.id < rhs.id
         }
+        // Placement order is part of the frozen layout: callers must pass a
+        // hover-independent priority so labels do not jump while the mouse moves.
 
         var placed: [SpectrumPlacedLabel] = []
         var offsets: [(CGFloat, CGFloat)] = [(0, 0)]
