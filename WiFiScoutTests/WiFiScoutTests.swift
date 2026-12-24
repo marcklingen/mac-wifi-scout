@@ -52,23 +52,23 @@ final class ChannelMathTests: XCTestCase {
 }
 
 final class OUILookupTests: XCTestCase {
-    private let screenshotBSSIDs = [
-        "3E:37:12:57:3C:72",
-        "3C:37:12:57:3C:72",
-        "3C:37:12:57:3C:74",
-        "3E:37:12:57:3C:74",
-        "3C:37:12:57:3C:73",
-        "3E:37:12:57:3C:73",
-        "34:E1:A9:B3:A0:42",
-        "36:E1:A9:B3:A0:42",
-        "3C:37:12:57:3A:EA",
-        "3E:37:12:57:3A:EA",
-        "3E:37:12:57:3C:17",
-        "30:D3:2D:AB:B3:C9",
-        "C0:25:06:33:5F:02",
-        "00:0B:3B:EE:3C:68",
-        "3C:37:12:57:3A:EC",
-        "3E:37:12:57:3A:EC"
+    private let sampleScanBSSIDs = [
+        "3E:A6:2F:10:20:30",
+        "3C:A6:2F:10:20:30",
+        "3C:A6:2F:10:20:31",
+        "3E:A6:2F:10:20:31",
+        "00:04:0E:AA:BB:01",
+        "02:04:0E:AA:BB:01",
+        "00:04:0E:AA:BB:02",
+        "02:04:0E:AA:BB:02",
+        "DC:15:C8:12:34:01",
+        "DE:15:C8:12:34:01",
+        "DE:15:C8:12:34:02",
+        "88:FC:A6:44:55:66",
+        "B8:BE:F4:77:88:99",
+        "F4:06:8D:01:02:03",
+        "DC:15:C8:12:34:03",
+        "DE:15:C8:12:34:03"
     ]
 
     func testKnownVendors() {
@@ -91,11 +91,11 @@ final class OUILookupTests: XCTestCase {
 
     func testBundledRegistryContainsFullIEEEAssignments() {
         XCTAssertGreaterThan(OUILookup.registryEntryCount, 50_000)
-        XCTAssertEqual(OUILookup.vendor(for: "3C:37:12:57:3C:72"), "AVM FRITZ!Box")
-        XCTAssertEqual(OUILookup.vendor(for: "34:E1:A9:B3:A0:42"), "AVM FRITZ!Box")
-        XCTAssertEqual(OUILookup.vendor(for: "30:D3:2D:AB:B3:C9"), "devolo")
-        XCTAssertEqual(OUILookup.vendor(for: "00:0B:3B:EE:3C:68"), "devolo")
-        XCTAssertEqual(OUILookup.vendor(for: "C0:25:06:33:5F:02"), "AVM FRITZ!Box")
+        XCTAssertEqual(OUILookup.vendor(for: "3C:A6:2F:10:20:30"), "AVM FRITZ!Box")
+        XCTAssertEqual(OUILookup.vendor(for: "00:04:0E:AA:BB:01"), "AVM FRITZ!Box")
+        XCTAssertEqual(OUILookup.vendor(for: "88:FC:A6:44:55:66"), "devolo")
+        XCTAssertEqual(OUILookup.vendor(for: "B8:BE:F4:77:88:99"), "devolo")
+        XCTAssertEqual(OUILookup.vendor(for: "DC:15:C8:12:34:01"), "AVM FRITZ!Box")
     }
 
     func testLongestPrefixMatchPrefersMAMAndMAS() {
@@ -107,49 +107,49 @@ final class OUILookupTests: XCTestCase {
     }
 
     func testLocallyAdministeredFallbackClearsULBit() {
-        XCTAssertEqual(OUILookup.vendor(for: "3E:37:12:57:3C:72"), "AVM FRITZ!Box")
-        XCTAssertEqual(OUILookup.vendor(for: "36:E1:A9:B3:A0:42"), "AVM FRITZ!Box")
-        XCTAssertEqual(OUILookup.vendor(for: "3E:37:12:57:3C:17"), "AVM FRITZ!Box")
+        XCTAssertEqual(OUILookup.vendor(for: "3E:A6:2F:10:20:30"), "AVM FRITZ!Box")
+        XCTAssertEqual(OUILookup.vendor(for: "02:04:0E:AA:BB:01"), "AVM FRITZ!Box")
+        XCTAssertEqual(OUILookup.vendor(for: "DE:15:C8:12:34:02"), "AVM FRITZ!Box")
     }
 
     func testScanPrefersConfirmedGloballyAdministeredSibling() {
         XCTAssertEqual(
-            OUILookup.vendor(for: "3E:37:12:57:3C:72", among: screenshotBSSIDs),
+            OUILookup.vendor(for: "3E:A6:2F:10:20:30", among: sampleScanBSSIDs),
             "AVM FRITZ!Box"
         )
         XCTAssertEqual(
-            OUILookup.vendor(for: "36:E1:A9:B3:A0:42", among: screenshotBSSIDs),
+            OUILookup.vendor(for: "02:04:0E:AA:BB:01", among: sampleScanBSSIDs),
             "AVM FRITZ!Box"
         )
         XCTAssertEqual(
-            OUILookup.vendor(for: "3E:37:12:57:3C:17", among: screenshotBSSIDs),
+            OUILookup.vendor(for: "DE:15:C8:12:34:02", among: sampleScanBSSIDs),
             "AVM FRITZ!Box"
         )
     }
 
-    func testScreenshotBSSIDsResolveToAVMOrDevolo() {
+    func testSampleScanBSSIDsResolveToRegisteredVendors() {
         let expected: [String: String] = [
-            "3C:37:12:57:3C:72": "AVM FRITZ!Box",
-            "3C:37:12:57:3C:74": "AVM FRITZ!Box",
-            "3C:37:12:57:3C:73": "AVM FRITZ!Box",
-            "34:E1:A9:B3:A0:42": "AVM FRITZ!Box",
-            "3C:37:12:57:3A:EA": "AVM FRITZ!Box",
-            "C0:25:06:33:5F:02": "AVM FRITZ!Box",
-            "3C:37:12:57:3A:EC": "AVM FRITZ!Box",
-            "30:D3:2D:AB:B3:C9": "devolo",
-            "00:0B:3B:EE:3C:68": "devolo",
-            "3E:37:12:57:3C:72": "AVM FRITZ!Box",
-            "3E:37:12:57:3C:74": "AVM FRITZ!Box",
-            "3E:37:12:57:3C:73": "AVM FRITZ!Box",
-            "36:E1:A9:B3:A0:42": "AVM FRITZ!Box",
-            "3E:37:12:57:3A:EA": "AVM FRITZ!Box",
-            "3E:37:12:57:3C:17": "AVM FRITZ!Box",
-            "3E:37:12:57:3A:EC": "AVM FRITZ!Box"
+            "3C:A6:2F:10:20:30": "AVM FRITZ!Box",
+            "3C:A6:2F:10:20:31": "AVM FRITZ!Box",
+            "00:04:0E:AA:BB:01": "AVM FRITZ!Box",
+            "00:04:0E:AA:BB:02": "AVM FRITZ!Box",
+            "DC:15:C8:12:34:01": "AVM FRITZ!Box",
+            "DC:15:C8:12:34:03": "AVM FRITZ!Box",
+            "88:FC:A6:44:55:66": "devolo",
+            "B8:BE:F4:77:88:99": "devolo",
+            "F4:06:8D:01:02:03": "devolo",
+            "3E:A6:2F:10:20:30": "AVM FRITZ!Box",
+            "3E:A6:2F:10:20:31": "AVM FRITZ!Box",
+            "02:04:0E:AA:BB:01": "AVM FRITZ!Box",
+            "02:04:0E:AA:BB:02": "AVM FRITZ!Box",
+            "DE:15:C8:12:34:01": "AVM FRITZ!Box",
+            "DE:15:C8:12:34:02": "AVM FRITZ!Box",
+            "DE:15:C8:12:34:03": "AVM FRITZ!Box"
         ]
 
         for (bssid, vendor) in expected {
             XCTAssertEqual(
-                OUILookup.vendorDisplay(for: bssid, among: screenshotBSSIDs),
+                OUILookup.vendorDisplay(for: bssid, among: sampleScanBSSIDs),
                 vendor,
                 bssid
             )
