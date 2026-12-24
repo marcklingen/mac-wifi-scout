@@ -1,0 +1,26 @@
+IEEE MAC Address vendor registry snapshot
+
+WiFi Scout bundles the official IEEE Registration Authority MA-L, MA-M,
+and MA-S assignments and matches BSSIDs longest prefix first.
+
+Retrieved: 2026-12-24
+
+Sources:
+- MA-L (24-bit): https://standards-oui.ieee.org/oui/oui.csv
+  Last-Modified: 2026-12-24 13:01:14 UTC
+  Entries: 40779
+- MA-M (28-bit): https://standards-oui.ieee.org/oui28/mam.csv
+  Last-Modified: 2026-12-24 13:00:58 UTC
+  Entries: 6758
+- MA-S (36-bit): https://standards-oui.ieee.org/oui36/oui36.csv
+  Last-Modified: 2026-12-24 13:01:24 UTC
+  Entries: 7370
+
+Bundled entries: 54907
+Compressed resource: WiFiScout/ieee-oui.tsv.gz (575793 bytes)
+
+Refresh:
+  python3 scripts/update_oui_registry.py
+
+The script downloads the current IEEE CSV files and rewrites the bundled
+gzip snapshot plus this source note. Rebuild the app after refreshing.

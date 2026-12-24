@@ -14,7 +14,8 @@ enum DemoCatalog {
     )
 
     static func networks(tick: Int = 0) -> [WiFiNetwork] {
-        records.enumerated().map { index, record in
+        let scannedBSSIDs = records.map(\.bssid)
+        return records.enumerated().map { index, record in
             let jitter = jitterValue(tick: tick, index: index)
             let rssi = min(-30, max(-95, record.rssi + jitter))
             return WiFiNetwork(
@@ -28,7 +29,7 @@ enum DemoCatalog {
                 generation: record.generation,
                 phyModeLabel: record.phy,
                 security: record.security,
-                vendor: OUILookup.vendorDisplay(for: record.bssid),
+                vendor: OUILookup.vendorDisplay(for: record.bssid, among: scannedBSSIDs),
                 isHidden: record.ssid.isEmpty,
                 isConnected: record.bssid == connected.bssid,
                 colorIndex: NetworkPalette.index(for: record.bssid)
