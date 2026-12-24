@@ -20,7 +20,7 @@ Official releases are published at [https://github.com/marcklingen/mac-wifi-scou
 - Live nearby-network scanning with Start / Stop controls
 - Location Services prompt so SSIDs and BSSIDs can be read on modern macOS
 - Sidebar filters for network name, Wi-Fi generation, and channel
-- Sortable network table with vendor lookup, signal, and channel details
+- Sortable network table with IEEE vendor lookup, signal, and channel details
 - Network inspector and live signal-strength chart
 - Spectrum view with outline curves, hover tooltips, click-to-select, and always-visible labels
 - Combined **2.4 + 5 GHz** spectrum, plus dedicated 2.4 GHz and 5 GHz views
@@ -59,6 +59,26 @@ xcodebuild -project WiFiScout.xcodeproj -scheme WiFiScout -configuration Release
 ```
 
 Use **Scan → Demo Mode** (`⇧⌘D`) to preview the interface with sample data.
+
+## Vendor lookup
+
+Vendor names come from a bundled snapshot of the IEEE Registration Authority MAC address registries:
+
+- MA-L (24-bit): [https://standards-oui.ieee.org/oui/oui.csv](https://standards-oui.ieee.org/oui/oui.csv)
+- MA-M (28-bit): [https://standards-oui.ieee.org/oui28/mam.csv](https://standards-oui.ieee.org/oui28/mam.csv)
+- MA-S (36-bit): [https://standards-oui.ieee.org/oui36/oui36.csv](https://standards-oui.ieee.org/oui36/oui36.csv)
+
+Lookups use the longest matching prefix first. The snapshot date and IEEE `Last-Modified` values are recorded in `WiFiScout/ieee-oui-SOURCE.txt`. Common AP vendors are shown with short display names such as `Apple` or `AVM FRITZ!Box`.
+
+Locally administered BSSIDs (bit 1 of the first octet set) are also looked up after clearing that bit. When the matching globally administered BSSID, or another BSSID with the same IEEE prefix, is present in the same scan, that sibling is used to confirm the derived vendor.
+
+To refresh the bundled registry:
+
+```bash
+python3 scripts/update_oui_registry.py
+```
+
+Then rebuild the app.
 
 To produce a local Release `.app`, ZIP, and DMG:
 

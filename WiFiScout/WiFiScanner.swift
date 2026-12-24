@@ -165,8 +165,9 @@ final class WiFiScanner: ObservableObject {
         do {
             let found = try interface.scanForNetworks(withName: nil, includeHidden: true)
             let connectedBSSID = interface.bssid()?.uppercased()
+            let scannedBSSIDs = found.compactMap { $0.bssid?.uppercased() }.filter { !$0.isEmpty }
             let mapped = found.map { network in
-                map(network: network, connectedBSSID: connectedBSSID)
+                map(network: network, connectedBSSID: connectedBSSID, scannedBSSIDs: scannedBSSIDs)
             }
             return .success(LiveScanResult(networks: mapped, connected: connectedLink(from: interface)))
         } catch {
@@ -197,7 +198,7 @@ final class WiFiScanner: ObservableObject {
         )
     }
 
-    nonisolated private static func map(network: CWNetwork, connectedBSSID: String?) -> WiFiNetwork {
+    nonisolated private static func map(network: CWNetwork, connectedBSSID: String?, scannedBSSIDs: [String]) -> WiFiNetwork {
         let channel = network.wlanChannel
         let channelNumber = channel?.channelNumber ?? 0
         let band = mapBand(channel?.channelBand ?? .bandUnknown, channel: channelNumber)
@@ -217,7 +218,7 @@ final class WiFiScanner: ObservableObject {
             generation: generation,
             phyModeLabel: phyLabel(phy),
             security: security,
-            vendor: OUILookup.vendorDisplay(for: bssid),
+            vendor: OUILookup.vendorDisplay(for: bssid, among: scannedBSSIDs),
             isHidden: ssid.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
             isConnected: !bssid.isEmpty && bssid == connectedBSSID,
             colorIndex: NetworkPalette.index(for: bssid.isEmpty ? ssid + "\(channelNumber)" : bssid)
